@@ -29,7 +29,7 @@ build:
           - cmd /C "set GOARCH=&& go generate ./commands"
       - if: unix
         then:
-          - go build -v -ldflags "-w -s" -o "$PREFIX/bin/git-lfs"
+          - go build -v -buildvcs=false -ldflags "-w -s" -o "$PREFIX/bin/git-lfs"
       - if: win
         then:
           - go build -v -ldflags "-w -s" -o "%LIBRARY_BIN%\git-lfs.exe"
