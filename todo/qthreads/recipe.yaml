@@ -1,0 +1,92 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/prefix-dev/recipe-format/main/schema.json
+schema_version: 1
+
+context:
+  name: qthreads
+  version: "1.23"
+  build: 0
+  sha256: fb5c3efc022231245f7b1894a82eac1fd020c5f90000bb4770e64e2c1ad77913
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  url: https://github.com/sandialabs/qthreads/archive/refs/tags/${{ version }}.tar.gz
+  sha256: ${{ sha256 }}
+
+build:
+  number: ${{ build }}
+  skip:
+    - win
+    - osx
+  script:
+    content:
+      # The scns sysroot is glibc 2.17, which has no C11 <threads.h>; define
+      # __STDC_NO_THREADS__ so qthreads uses its pthread fallback.
+      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=ON -DQTHREADS_BUILD_TESTS=OFF -DQTHREADS_TOPOLOGY=no -DCMAKE_C_FLAGS="-D__STDC_NO_THREADS__"
+      - cmake --build build -j"${CPU_COUNT}"
+      - cmake --install build
+
+requirements:
+  build:
+    # project() enables C, ASM and CXX, so a C++ compiler is required even
+    # though the library itself is C.
+    - ${{ compiler('c') }}
+    - ${{ compiler('cxx') }}
+    - ${{ stdlib('c') }}
+    - cmake
+    # The default CMake generator is Unix Makefiles.
+    - make
+  run_exports:
+    # Shared library SOVERSION is 1 (project major version).
+    - ${{ pin_subpackage(name, upper_bound='x') }}
+
+tests:
+  - script:
+      - test -f "${PREFIX}/lib/libqthread.so"
+      - test -f "${PREFIX}/lib/libqthread.so.1"
+      - test -f "${PREFIX}/lib/libqthread.so.1.23"
+      - test -f "${PREFIX}/include/qthread/qthread.h"
+      - test -f "${PREFIX}/include/qthread/common.h"
+      - test -f "${PREFIX}/include/qthread.h"
+      - test -f "${PREFIX}/lib/cmake/qthread/qthread-config.cmake"
+      - test -f "${PREFIX}/lib/cmake/qthread/qthread-config-version.cmake"
+      - test -f "${PREFIX}/lib/cmake/qthread/qthread.cmake"
+      - grep -qE '#define QTHREAD_VERSION "1\.23"' "${PREFIX}/include/qthread/qthread.h"
+
+  # Downstream consumer: the exported CMake package must be findable and the
+  # qthread target must compile, link and run a program against the library.
+  - files:
+      recipe:
+        - test/consumer/CMakeLists.txt
+        - test/consumer/main.c
+    requirements:
+      run:
+        - ${{ compiler('c') }}
+        - ${{ stdlib('c') }}
+        - cmake
+        - make
+    script:
+      - cmake -S test/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${PREFIX}"
+      - cmake --build build-consumer -j"${CPU_COUNT}"
+      - QT_NUM_SHEPHERDS=2 QT_NUM_WORKERS_PER_SHEPHERD=1 ./build-consumer/qthreads_consumer
+
+about:
+  homepage: https://github.com/sandialabs/qthreads
+  repository: https://github.com/sandialabs/qthreads
+  license: BSD-3-Clause
+  license_file: COPYING
+  summary: Lightweight locality-aware user-level threading runtime
+  description: |
+    Qthreads is a library for spawning and managing large numbers of
+    user-level threads with small stacks, full/empty-bit synchronization
+    primitives, and helper patterns such as loop parallelism. Qthreads are
+    scheduled by a small number of pthread-based shepherds with work stealing.
+
+    This build uses the default nemesis scheduler, fastcontext context
+    switching on x86_64 and aarch64, and no hwloc topology backend.
+
+extra:
+  recipe-maintainers:
+    - fsslc
