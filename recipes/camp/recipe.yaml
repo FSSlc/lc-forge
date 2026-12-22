@@ -67,6 +67,8 @@ tests:
         - ${{ compiler('cxx') }}
         - ${{ stdlib('c') }}
         - cmake
+        # The default CMake generator is Unix Makefiles, which shells out to make.
+        - make
     script:
       - cmake -S test/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${PREFIX}"
       - cmake --build build-consumer -j"${CPU_COUNT}"

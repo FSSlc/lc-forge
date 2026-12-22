@@ -548,6 +548,10 @@ jobs:
             output/.build-status-*
             output/.broken-packages-*
             output/.built-feedstocks-${{ matrix.target }}.json
+          # The status/broken/built-feedstocks files start with a dot, which
+          # upload-artifact excludes unless hidden files are enabled; the commit
+          # job's build gate and land plan read them back from this artifact.
+          include-hidden-files: true
           if-no-files-found: ignore
 
       # The build job may have rewritten recipes (AI build fix). Hand the

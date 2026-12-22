@@ -399,6 +399,10 @@ jobs:
         with:
           name: fixed-recipes-${{ matrix.target }}
           path: .fixed-recipes/**
+          # The staging dir starts with a dot, which upload-artifact excludes
+          # unless hidden files are enabled; without this the AI-repaired
+          # recipes never reach finalize and the pre-fix recipe gets archived.
+          include-hidden-files: true
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v7
