@@ -19,9 +19,13 @@ build:
       # overrides the -O0 required by jitterentropy-base.c, causing a build failure.
       AWS_LC_SYS_CMAKE_BUILDER: "1"
     content:
-      # cargo-auditable is not in the channel yet, and depending on it while it
-      # is itself bootstrapping would block both recipes.
-      - cargo install --locked --no-track --bins --root ${{ PREFIX }} --path crates/bin
+      # The Cargo.lock pins vergen/vergen-gitcl/vergen-lib 10.0.3, which declare
+      # `rust-version = 1.96.0`, while the newest rust compiler available in the
+      # channel is 1.94.0. That MSRV bump is tooling/metadata only, the crates
+      # still compile fine with 1.94, so ignore the rust-version field instead of
+      # dropping --locked (the lock file is the only source of compatible
+      # dependency versions here).
+      - cargo install --locked --no-track --bins --ignore-rust-version --root ${{ PREFIX }} --path crates/bin
       - cargo-bundle-licenses --format yaml --output THIRDPARTY.yml
 
 requirements:
