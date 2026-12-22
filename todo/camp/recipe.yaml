@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/prefix-dev/recipe-format/main/schema.json
+schema_version: 1
+
+context:
+  name: camp
+  version: "2026.07.2"
+  build: 0
+  sha256: 456eb84da7b6a76b8d70292928988982fed3d8aab4045512a49b3065842b7725
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  # Use the release asset rather than the git tag archive: it bundles BLT under
+  # extern/blt, so the build needs neither git submodules nor network access.
+  url: https://github.com/LLNL/camp/releases/download/v${{ version }}/camp-v${{ version }}.tar.gz
+  sha256: ${{ sha256 }}
+
+build:
+  number: ${{ build }}
+  skip:
+    - win
+    - osx
+  script:
+    content:
+      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBLT_CXX_STD=c++20 -DCAMP_ENABLE_TESTS=OFF
+      - cmake --build build -j"${CPU_COUNT}"
+      - cmake --install build
+
+requirements:
+  build:
+    # CMakeLists.txt declares both languages, so a C compiler is required.
+    - ${{ compiler('c') }}
+    - ${{ compiler('cxx') }}
+    - ${{ stdlib('c') }}
+    - cmake
+    - make
+
+tests:
+  - package_contents:
+      files:
+        - lib/libcamp.a
+        - include/camp/camp.hpp
+        - include/camp/config.hpp
+        - include/camp/resource.hpp
+        - lib/cmake/camp/campConfig.cmake
+        - lib/cmake/camp/campConfigVersion.cmake
+        - lib/cmake/camp/campTargets.cmake
+        - lib/cmake/camp/BLTSetupTargets.cmake
+  - script:
+      - test -f "${PREFIX}/include/camp/config.hpp"
+      - grep -qE '^#define CAMP_VERSION_MAJOR[[:space:]]+2026$' "${PREFIX}/include/camp/config.hpp"
+      # The accelerator backends are off in this build, so config.hpp must not
+      # advertise CUDA/HIP/SYCL support.
+      - test -z "$(grep -E '^#define CAMP_ENABLE_(CUDA|HIP|SYCL)' "${PREFIX}/include/camp/config.hpp")"
+
+  # Downstream consumer: the exported CMake package must be findable and the
+  # camp target must compile and link a C++20 program against the static
+  # library.
+  - files:
+      recipe:
+        - test/consumer/CMakeLists.txt
+        - test/consumer/main.cpp
+    requirements:
+      run:
+        - ${{ compiler('cxx') }}
+        - ${{ stdlib('c') }}
+        - cmake
+    script:
+      - cmake -S test/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${PREFIX}"
+      - cmake --build build-consumer -j"${CPU_COUNT}"
+      - ./build-consumer/camp_consumer
+
+about:
+  homepage: https://github.com/LLNL/camp
+  repository: https://github.com/LLNL/camp
+  documentation: https://camp.readthedocs.io/en/latest/
+  license: BSD-3-Clause
+  license_file:
+    - LICENSE
+    - LLVM_LICENSE
+  summary: Compiler-agnostic meta-programming and portability library for HPC C++
+  description: |
+    CAMP (Concepts And Meta-Programming) is a C++20 meta-programming library
+    providing compiler portability abstractions for HPC codes. It supplies
+    compile-time sequence and type utilities plus a runtime resource
+    abstraction (host and device memory, events, streams), and is the
+    portability layer underneath the RAJA Performance Portability Suite.
+
+    This build enables the host backend only; the CUDA, HIP and SYCL backends
+    are disabled, and the package ships a static libcamp plus the CMake package
+    files needed for find_package(camp).
+
+extra:
+  recipe-maintainers:
+    - fsslc
