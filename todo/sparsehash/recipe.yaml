@@ -1,0 +1,88 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/prefix-dev/recipe-format/main/schema.json
+schema_version: 1
+
+context:
+  name: sparsehash
+  version: "2.0.4"
+  build: 0
+  sha256: 8cd1a95827dfd8270927894eb77f62b4087735cbede953884647f16c521c7e58
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  # The GitHub archive ships upstream's pre-generated autotools output
+  # (configure, Makefile.in, aclocal.m4, m4/), so no autoreconf is needed.
+  url: https://github.com/sparsehash/sparsehash/archive/sparsehash-${{ version }}.tar.gz
+  sha256: ${{ sha256 }}
+
+build:
+  number: ${{ build }}
+  skip:
+    - win
+    - osx
+  script:
+    content:
+      - ./configure --prefix="${PREFIX}"
+      - make -j"${CPU_COUNT}"
+      - make install
+
+requirements:
+  build:
+    - ${{ compiler('c') }}
+    - ${{ compiler('cxx') }}
+    - ${{ stdlib('c') }}
+    - make
+
+tests:
+  - script:
+      # Header-only package: the installed tree is headers plus a pkg-config
+      # file, with the same headers mirrored under include/google for
+      # backwards compatibility.
+      - test -f "${PREFIX}/include/sparsehash/dense_hash_map"
+      - test -f "${PREFIX}/include/sparsehash/sparse_hash_set"
+      - test -f "${PREFIX}/include/sparsehash/internal/sparseconfig.h"
+      - test -f "${PREFIX}/include/google/sparsehash/densehashtable.h"
+      - test -f "${PREFIX}/lib/pkgconfig/libsparsehash.pc"
+      # configure.ac was not bumped for the 2.0.4 tag: the generated
+      # configure still reports 2.0.2, which is what lands in the .pc file
+      # and the documentation directory, so match those, not the tag.
+      - grep -qE '^Version:[[:space:]]+2\.0\.2$' "${PREFIX}/lib/pkgconfig/libsparsehash.pc"
+      - grep -qE '^Cflags:[[:space:]]+-I' "${PREFIX}/lib/pkgconfig/libsparsehash.pc"
+      - ls -d "${PREFIX}"/share/doc/sparsehash-*/README
+
+  # Downstream consumer: the headers must compile and work from a plain C++
+  # translation unit, for both the sparsehash/ and legacy google/ paths.
+  - files:
+      recipe:
+        - test/consumer.cpp
+    requirements:
+      run:
+        - ${{ compiler('cxx') }}
+        - ${{ stdlib('c') }}
+    script:
+      - ${CXX} -I"${PREFIX}/include" -o consumer test/consumer.cpp
+      - ./consumer
+
+about:
+  homepage: https://github.com/sparsehash/sparsehash
+  repository: https://github.com/sparsehash/sparsehash
+  documentation: https://github.com/sparsehash/sparsehash/tree/sparsehash-2.0.4/doc
+  license: BSD-3-Clause
+  license_file: COPYING
+  summary: Memory-efficient hash_map and hash_set implementations for C++
+  description: |
+    Sparsehash provides several hash-map implementations with an API similar
+    to SGI's hash_map but with different performance characteristics:
+    sparse_hash_map is very space efficient (1-2 bits of overhead per entry)
+    while dense_hash_map is very fast on lookups. dense_hash_set,
+    sparse_hash_set and sparsetable are provided as well.
+
+    The package is header-only: no library is built. It installs the headers
+    (under both include/sparsehash and the legacy include/google prefix), a
+    pkg-config file for the include directory, and the upstream HTML docs.
+
+extra:
+  recipe-maintainers:
+    - fsslc
