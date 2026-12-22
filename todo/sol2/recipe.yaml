@@ -1,0 +1,66 @@
+schema_version: 1
+
+context:
+  name: sol2
+  version: "3.5.0"
+
+package:
+  name: ${{ name|lower }}
+  version: ${{ version }}
+
+source:
+  url: https://github.com/ThePhD/sol2/archive/v${{ version }}.tar.gz
+  sha256: 86c0f6d2836b184a250fc2907091c076bf53c9603dd291eaebade36cc342e13c
+
+build:
+  number: 0
+
+requirements:
+  build:
+    - ${{ compiler('cxx') }}
+    - ${{ stdlib('c') }}
+    - cmake
+    - ninja
+    - lua >=5.1
+  host:
+    - lua >=5.1
+
+tests:
+  - script:
+      - if: unix
+        then: test -d ${PREFIX}/include/sol
+      - if: unix
+        then: test -f ${PREFIX}/include/sol/sol.hpp
+      - if: osx
+        then: test -f ${PREFIX}/share/cmake/sol2/sol2-config.cmake
+      - if: osx
+        then: test -f ${PREFIX}/share/cmake/sol2/sol2-config-version.cmake
+      - if: linux
+        then: test -f ${PREFIX}/share/cmake/sol2/sol2-config.cmake
+      - if: linux
+        then: test -f ${PREFIX}/share/cmake/sol2/sol2-config-version.cmake
+      - if: win
+        then: if not exist %LIBRARY_PREFIX%\include\sol\sol.hpp (exit 1)
+      - if: win
+        then: if not exist %LIBRARY_PREFIX%\share\cmake\sol2\sol2-config.cmake (exit 1)
+      - if: win
+        then: if not exist %LIBRARY_PREFIX%\share\cmake\sol2\sol2-config-version.cmake (exit 1)
+
+about:
+  summary: Simple, fast, extensible JSON encoder/decoder for Python
+  description: |
+    sol2 is a C++ library binding to Lua. It currently supports all
+    Lua versions 5.1+ (LuaJIT 2.0+ and MoonJIT included). sol2 aims
+    to be easy to use and easy to add to a project. The library is
+    header-only for easy integration with projects, and a single
+    header can be used for drag-and-drop start up.
+  license: MIT
+  license_file: LICENSE.txt
+  homepage: https://github.com/ThePhD/sol2/
+  repository: https://github.com/ThePhD/sol2/
+  documentation: http://sol2.rtfd.io/
+
+extra:
+  recipe-maintainers:
+    - joergbrech
+
