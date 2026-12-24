@@ -1,0 +1,109 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/prefix-dev/recipe-format/main/schema.json
+schema_version: 1
+
+context:
+  name: umpire
+  version: "2026.07.2"
+  build: 0
+  sha256: 03a2f0cbbb5583789132bc557d70b6b127db84aff1661f6e6eccb95ba77fa1a0
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  # The release asset bundles BLT, so no git submodules or network access are
+  # needed to configure the build.
+  url: https://github.com/LLNL/Umpire/releases/download/v${{ version }}/umpire-v${{ version }}.tar.gz
+  sha256: ${{ sha256 }}
+
+build:
+  number: ${{ build }}
+  skip:
+    - win
+    - osx
+  script:
+    content:
+      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DCMAKE_INSTALL_LIBDIR=lib -DBUILD_SHARED_LIBS=OFF -DBLT_CXX_STD=c++20 -DUMPIRE_ENABLE_TESTS=OFF -DUMPIRE_ENABLE_EXAMPLES=OFF -DUMPIRE_ENABLE_BENCHMARKS=OFF -DUMPIRE_ENABLE_DOCS=OFF -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_BENCHMARKS=OFF -DENABLE_DOCS=OFF -Dcamp_DIR="${PREFIX}/lib/cmake/camp" -Dfmt_DIR="${PREFIX}/lib/cmake/fmt"
+      - cmake --build build -j"${CPU_COUNT}"
+      - cmake --install build
+
+requirements:
+  build:
+    - ${{ compiler('c') }}
+    - ${{ compiler('cxx') }}
+    - ${{ stdlib('c') }}
+    - cmake
+    # The default CMake generator is Unix Makefiles.
+    - make
+  host:
+    - camp
+    - fmt
+  run:
+    - camp
+    - fmt
+
+tests:
+  - package_contents:
+      files:
+        - lib/libumpire.a
+        - include/umpire/Umpire.hpp
+        - include/umpire/Allocator.hpp
+        - include/umpire/ResourceManager.hpp
+        - include/umpire/config.hpp
+        - include/umpire/TypedAllocator.hpp
+        - include/umpire/Tracking.hpp
+        - lib/cmake/umpire/umpire-config.cmake
+        - lib/cmake/umpire/umpire-config-version.cmake
+        - lib/cmake/umpire/umpire-targets.cmake
+        - lib/cmake/umpire/BLTSetupTargets.cmake
+  - script:
+      - test -f "${PREFIX}/include/umpire/config.hpp"
+      - grep -qE '^#define UMPIRE_VERSION_MAJOR[[:space:]]+2026$' "${PREFIX}/include/umpire/config.hpp"
+      - grep -qE '^#define UMPIRE_VERSION_MINOR[[:space:]]+7$' "${PREFIX}/include/umpire/config.hpp"
+      - grep -qE '^#define UMPIRE_VERSION_PATCH[[:space:]]+2$' "${PREFIX}/include/umpire/config.hpp"
+      - grep -qE '^#define UMPIRE_ENABLE_FILE_RESOURCE\b' "${PREFIX}/include/umpire/config.hpp"
+      - grep -qE '^#define UMPIRE_ENABLE_LOGGING\b' "${PREFIX}/include/umpire/config.hpp"
+      # Accelerator, MPI and NUMA backends are disabled in this host-only build.
+      - test -z "$(grep -E '^#define UMPIRE_ENABLE_(CUDA|HIP|SYCL|MPI|NUMA)' "${PREFIX}/include/umpire/config.hpp")"
+
+  # Downstream consumer: the exported CMake package must be findable and the
+  # umpire target must compile, link and run a program against the static
+  # library and its camp/fmt dependencies.
+  - files:
+      recipe:
+        - test/consumer/CMakeLists.txt
+        - test/consumer/main.cpp
+    requirements:
+      run:
+        - ${{ compiler('cxx') }}
+        - ${{ stdlib('c') }}
+        - cmake
+        - make
+    script:
+      - cmake -S test/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${PREFIX}"
+      - cmake --build build-consumer -j"${CPU_COUNT}"
+      - ./build-consumer/umpire_consumer
+
+about:
+  homepage: https://github.com/LLNL/Umpire
+  repository: https://github.com/LLNL/Umpire
+  documentation: https://umpire.readthedocs.io/
+  license: MIT
+  license_file:
+    - LICENSE
+    - COPYRIGHT
+  summary: Resource management library for HPC memory allocation
+  description: |
+    Umpire is a resource management library that provides a unified interface
+    for discovering, allocating and managing memory across different memory
+    resources. It supports allocator strategies, allocation tracking, replay
+    and configurable memory pools.
+
+    This build is host-only: CUDA, HIP, SYCL, MPI, OpenMP and NUMA support are
+    disabled, and the package ships a static libumpire plus the CMake package
+    files needed for find_package(umpire).
+
+extra:
+  recipe-maintainers:
+    - fsslc
