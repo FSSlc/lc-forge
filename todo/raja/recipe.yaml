@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/prefix-dev/recipe-format/main/schema.json
+schema_version: 1
+
+context:
+  name: raja
+  version: "2026.07.1"
+  build: 0
+  sha256: 25fa81d2b7567d09c6419700d577460f298cbab75d5d922cb4ca138d35a4847d
+
+package:
+  name: ${{ name }}
+  version: ${{ version }}
+
+source:
+  # The release asset bundles BLT, so no git submodules or network access are
+  # needed to configure the build.
+  url: https://github.com/LLNL/RAJA/releases/download/v${{ version }}/RAJA-v${{ version }}.tar.gz
+  sha256: ${{ sha256 }}
+
+build:
+  number: ${{ build }}
+  skip:
+    - win
+    - osx
+  script:
+    content:
+      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DBUILD_SHARED_LIBS=OFF -DBLT_CXX_STD=c++20 -DENABLE_OPENMP=OFF -DENABLE_CUDA=OFF -DENABLE_HIP=OFF -DENABLE_CLANG_CUDA=OFF -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_BENCHMARKS=OFF -DENABLE_DOCS=OFF -DRAJA_ENABLE_EXERCISES=OFF -DRAJA_ENABLE_REPRODUCERS=OFF -DRAJA_ENABLE_TESTS=OFF -DRAJA_ENABLE_EXAMPLES=OFF -DRAJA_ENABLE_BENCHMARKS=OFF -DRAJA_ENABLE_DOCUMENTATION=OFF -DRAJA_ENABLE_SYCL=OFF -DRAJA_ENABLE_DESUL_ATOMICS=OFF -Dcamp_DIR="${PREFIX}/lib/cmake/camp"
+      - cmake --build build -j"${CPU_COUNT}"
+      - cmake --install build
+
+requirements:
+  build:
+    - ${{ compiler('c') }}
+    - ${{ compiler('cxx') }}
+    - ${{ stdlib('c') }}
+    - cmake
+    # The default CMake generator is Unix Makefiles.
+    - make
+  host:
+    - camp
+  run:
+    - camp
+
+tests:
+  - package_contents:
+      files:
+        - lib/libRAJA.a
+        - include/RAJA/RAJA.hpp
+        - include/RAJA/config.hpp
+        - include/RAJA/util/camp_aliases.hpp
+        - include/RAJA/util/memory.hpp
+        - lib/cmake/raja/raja-config.cmake
+        - lib/cmake/raja/raja-config-version.cmake
+        - lib/cmake/raja/RAJATargets.cmake
+        - lib/cmake/raja/BLTSetupTargets.cmake
+  - script:
+      - test -f "${PREFIX}/include/RAJA/config.hpp"
+      - grep -qE '^#define RAJA_VERSION_MAJOR[[:space:]]+2026$' "${PREFIX}/include/RAJA/config.hpp"
+      - grep -qE '^#define RAJA_VERSION_MINOR[[:space:]]+0?7$' "${PREFIX}/include/RAJA/config.hpp"
+      - grep -qE '^#define RAJA_VERSION_PATCHLEVEL[[:space:]]+0?1$' "${PREFIX}/include/RAJA/config.hpp"
+      - grep -qE '^#define RAJA_COMPILER_GNU[[:space:]]*$' "${PREFIX}/include/RAJA/config.hpp"
+      # Accelerator, OpenMP and desul backends are disabled in this host-only
+      # sequential/SIMD build. Match the complete macro name so helper macros
+      # like RAJA_ENABLE_HIP_DOUBLE_ATOMICADD are not mistaken for the backend.
+      - test -z "$(grep -E '^#define RAJA_ENABLE_(OPENMP|CUDA|HIP|SYCL|DESUL_ATOMICS)([[:space:]]|$)' "${PREFIX}/include/RAJA/config.hpp")"
+
+  # Downstream consumer: the exported CMake package must be findable and the
+  # RAJA target must compile, link and run a program against the static
+  # library and its camp dependency.
+  - files:
+      recipe:
+        - test/consumer/CMakeLists.txt
+        - test/consumer/main.cpp
+    requirements:
+      run:
+        - ${{ compiler('cxx') }}
+        - ${{ stdlib('c') }}
+        - cmake
+        - make
+    script:
+      - cmake -S test/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${PREFIX}" -DRAJA_DIR="${PREFIX}/lib/cmake/raja"
+      - cmake --build build-consumer -j"${CPU_COUNT}"
+      - ./build-consumer/raja_consumer
+
+about:
+  homepage: https://github.com/LLNL/RAJA
+  repository: https://github.com/LLNL/RAJA
+  documentation: https://raja.readthedocs.io/
+  license: BSD-3-Clause
+  license_file:
+    - LICENSE
+    - COPYRIGHT
+  summary: Performance portability layer for HPC C++ applications
+  description: |
+    RAJA is a collection of C++ software abstractions that enable architecture
+    and programming model portability for HPC applications. It provides loop
+    execution templates, reducers, atomics, views and layouts that can be
+    executed with sequential, SIMD, OpenMP or GPU backends through a common
+    interface.
+
+    This build is host-only: the sequential and SIMD policies are available,
+    while OpenMP, CUDA, HIP, SYCL and desul atomics are disabled. The package
+    ships a static libRAJA plus the CMake package files needed for
+    find_package(RAJA).
+
+extra:
+  recipe-maintainers:
+    - fsslc
