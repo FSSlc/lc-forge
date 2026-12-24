@@ -24,7 +24,7 @@ build:
     - osx
   script:
     content:
-      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DBUILD_SHARED_LIBS=OFF -DBLT_CXX_STD=c++20 -DENABLE_OPENMP=OFF -DENABLE_CUDA=OFF -DENABLE_HIP=OFF -DENABLE_CLANG_CUDA=OFF -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_BENCHMARKS=OFF -DENABLE_DOCS=OFF -DRAJA_ENABLE_EXERCISES=OFF -DRAJA_ENABLE_REPRODUCERS=OFF -DRAJA_ENABLE_TESTS=OFF -DRAJA_ENABLE_EXAMPLES=OFF -DRAJA_ENABLE_BENCHMARKS=OFF -DRAJA_ENABLE_DOCUMENTATION=OFF -DRAJA_ENABLE_SYCL=OFF -DRAJA_ENABLE_DESUL_ATOMICS=OFF -Dcamp_DIR="${PREFIX}/lib/cmake/camp"
+      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${PREFIX}" -DBUILD_SHARED_LIBS=OFF -DBLT_CXX_STD=c++20 -DENABLE_OPENMP=ON -DENABLE_CUDA=OFF -DENABLE_HIP=OFF -DENABLE_CLANG_CUDA=OFF -DENABLE_TESTS=OFF -DENABLE_EXAMPLES=OFF -DENABLE_BENCHMARKS=OFF -DENABLE_DOCS=OFF -DRAJA_ENABLE_EXERCISES=OFF -DRAJA_ENABLE_REPRODUCERS=ON -DRAJA_ENABLE_TESTS=OFF -DRAJA_ENABLE_EXAMPLES=OFF -DRAJA_ENABLE_BENCHMARKS=OFF -DRAJA_ENABLE_DOCUMENTATION=OFF -DRAJA_ENABLE_SYCL=OFF -DRAJA_ENABLE_DESUL_ATOMICS=OFF -Dcamp_DIR="${PREFIX}/lib/cmake/camp"
       - cmake --build build -j"${CPU_COUNT}"
       - cmake --install build
 
@@ -36,10 +36,13 @@ requirements:
     - cmake
     # The default CMake generator is Unix Makefiles.
     - make
+    - libgomp
   host:
     - camp
+    - libgomp
   run:
     - camp
+    - libgomp
 
 tests:
   - package_contents:
@@ -53,16 +56,18 @@ tests:
         - lib/cmake/raja/raja-config-version.cmake
         - lib/cmake/raja/RAJATargets.cmake
         - lib/cmake/raja/BLTSetupTargets.cmake
+        - lib/cmake/raja/thirdparty/BLTSetupOpenMP.cmake
   - script:
       - test -f "${PREFIX}/include/RAJA/config.hpp"
       - grep -qE '^#define RAJA_VERSION_MAJOR[[:space:]]+2026$' "${PREFIX}/include/RAJA/config.hpp"
       - grep -qE '^#define RAJA_VERSION_MINOR[[:space:]]+0?7$' "${PREFIX}/include/RAJA/config.hpp"
       - grep -qE '^#define RAJA_VERSION_PATCHLEVEL[[:space:]]+0?1$' "${PREFIX}/include/RAJA/config.hpp"
       - grep -qE '^#define RAJA_COMPILER_GNU[[:space:]]*$' "${PREFIX}/include/RAJA/config.hpp"
-      # Accelerator, OpenMP and desul backends are disabled in this host-only
-      # sequential/SIMD build. Match the complete macro name so helper macros
-      # like RAJA_ENABLE_HIP_DOUBLE_ATOMICADD are not mistaken for the backend.
-      - test -z "$(grep -E '^#define RAJA_ENABLE_(OPENMP|CUDA|HIP|SYCL|DESUL_ATOMICS)([[:space:]]|$)' "${PREFIX}/include/RAJA/config.hpp")"
+      - grep -qE '^#define RAJA_ENABLE_OPENMP[[:space:]]*$' "${PREFIX}/include/RAJA/config.hpp"
+      # Accelerator and desul backends are disabled in this host-only build.
+      # Match the complete macro name so helper macros like
+      # RAJA_ENABLE_HIP_DOUBLE_ATOMICADD are not mistaken for the backend.
+      - test -z "$(grep -E '^#define RAJA_ENABLE_(CUDA|HIP|SYCL|DESUL_ATOMICS)([[:space:]]|$)' "${PREFIX}/include/RAJA/config.hpp")"
 
   # Downstream consumer: the exported CMake package must be findable and the
   # RAJA target must compile, link and run a program against the static
@@ -80,7 +85,7 @@ tests:
     script:
       - cmake -S test/consumer -B build-consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${PREFIX}" -DRAJA_DIR="${PREFIX}/lib/cmake/raja"
       - cmake --build build-consumer -j"${CPU_COUNT}"
-      - ./build-consumer/raja_consumer
+      - OMP_NUM_THREADS=2 ./build-consumer/raja_consumer
 
 about:
   homepage: https://github.com/LLNL/RAJA
@@ -98,9 +103,10 @@ about:
     executed with sequential, SIMD, OpenMP or GPU backends through a common
     interface.
 
-    This build is host-only: the sequential and SIMD policies are available,
-    while OpenMP, CUDA, HIP, SYCL and desul atomics are disabled. The package
-    ships a static libRAJA plus the CMake package files needed for
+    This build is host-only: the sequential, SIMD and OpenMP policies are
+    available, while CUDA, HIP, SYCL and desul atomics are disabled. Issue
+    reproducers are compiled during the build but are not installed. The
+    package ships a static libRAJA plus the CMake package files needed for
     find_package(RAJA).
 
 extra:
